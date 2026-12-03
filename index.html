@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hologram</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono&display=swap">
+<style>
+[hidden] { display: none !important; }
+/* Layout: full-bleed dark room with a wooden desk; the projector and its planet sit in the middle. One control card bottom-left (full width on phones). Single dark look by choice, so the hologram glows. */
+:root {
+  --room: #0b0d11;
+  --ink: #e8f6ff;
+  --ink-dim: rgba(232, 246, 255, .58);
+  --card: rgba(10, 14, 20, .74);
+  --edge: rgba(232, 246, 255, .14);
+  --accent: #4fd8ff;
+  --on-accent: #061018;
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--room); color: var(--ink); font-family: var(--font-display); overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  box-sizing: border-box;
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(300px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(232, 246, 255, .04); }
+.seg button {
+  font: 500 .85rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 7px 8px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .64rem; line-height: 1.5; color: var(--ink-dim); }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+}
+
+.hint {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin: 0; max-width: calc(100% - 92px); text-align: right;
+  font-family: var(--font-data); font-size: .7rem; letter-spacing: .02em; color: var(--ink-dim);
+  pointer-events: none; transition: opacity .6s ease;
+}
+.hint.gone { opacity: 0; }
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+</style>
+</head>
+<body>
+
+<canvas id="c" tabindex="0" aria-label="A small projector on a wooden desk in a dark room casts a turning hologram of Earth, with scan lines, flicker and light spilling onto the desk. Drag to look around, scroll or pinch to zoom."></canvas>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>Hologram</h1>
+  <div class="field">
+    <span class="field-label" id="power-label">Power</span>
+    <div class="seg" role="group" aria-labelledby="power-label">
+      <button type="button" data-power="1" aria-pressed="true">On</button>
+      <button type="button" data-power="0" aria-pressed="false">Off</button>
+    </div>
+  </div>
+  <div class="field">
+    <span class="field-label" id="tint-label">Colour</span>
+    <div class="seg" role="group" aria-labelledby="tint-label">
+      <button type="button" data-tint="cyan" aria-pressed="true">Cyan</button>
+      <button type="button" data-tint="amber" aria-pressed="false">Amber</button>
+      <button type="button" data-tint="green" aria-pressed="false">Green</button>
+    </div>
+  </div>
+  <div class="row"><label for="spin">Spin</label><input id="spin" type="range" min="0" max="3" step="0.05" value="1"><output for="spin" id="spin-v">1.00</output></div>
+  <div class="row"><label for="flick">Flicker</label><input id="flick" type="range" min="0" max="1" step="0.05" value="0.2"><output for="flick" id="flick-v">0.20</output></div>
+  <div class="row"><label for="scan">Scan lines</label><input id="scan" type="range" min="0" max="1" step="0.05" value="0.6"><output for="scan" id="scan-v">0.60</output></div>
+  <div class="row"><label for="glow">Glow</label><input id="glow" type="range" min="0" max="2" step="0.05" value="1"><output for="glow" id="glow-v">1.00</output></div>
+  <p class="note">The beam is a cone from the lens that just touches the planet, so its edges meet the globe at a tangent.</p>
+</form>
+
+<p class="hint" id="hint">Drag to look around · scroll to zoom</p>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL 2. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const ROOM = 0x0b0d11;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(ROOM);   // until the photo arrives
+
+/* ---------- light: a real photographed laboratory, dimmed ----------
+   Poly Haven "Vintage Measuring Lab" (CC0): a 360° HDR photo of an old instrument lab with tall windows and
+   ceiling lamps. Turned right down, it is the dim room around the desk: its windows and lamps are what the
+   projector's dark metal and the varnished desk reflect, and it stands softly blurred behind the scene.
+   Artifacts do not serve .hdr files, so it travels as base64 text and goes to RGBELoader as a blob. */
+scene.environmentIntensity = 0.1;
+fetch('textures/vintage_measuring_lab_1k.hdr.b64.txt')
+  .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+  .then((b64) => {
+    const bin = Uint8Array.from(atob(b64.replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bin]));
+    new RGBELoader().load(url, (hdr) => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      scene.environment = hdr;
+      scene.background = hdr;
+      scene.backgroundBlurriness = 0.3;
+      scene.backgroundIntensity = 0.04;
+      URL.revokeObjectURL(url);
+    });
+  })
+  .catch((err) => console.error('Hologram: textures/vintage_measuring_lab_1k.hdr.b64.txt did not load.', err));
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
+
+// The shadow light comes from the brightest window in the photo (brightest 0.05% of its pixels), 43° up.
+const WINDOW = new THREE.Vector3(0.6725, 0.6770, -0.2990).normalize();
+const lamp = new THREE.DirectionalLight(0xf2f4ff, 0.5);
+lamp.position.copy(WINDOW).multiplyScalar(8);
+lamp.castShadow = true;
+lamp.shadow.mapSize.set(2048, 2048);
+lamp.shadow.camera.left = lamp.shadow.camera.bottom = -4;
+lamp.shadow.camera.right = lamp.shadow.camera.top = 4;
+lamp.shadow.camera.near = 1;
+lamp.shadow.camera.far = 20;
+lamp.shadow.bias = -0.0004;
+lamp.shadow.radius = 4;
+scene.add(lamp);
+
+/* ---------- geometry of the projection ---------- */
+const LENS_Y = 0.17;      // top of the projector
+const PLANET_Y = 2.0;     // centre of the planet
+const PLANET_R = 0.95;
+
+// The beam is a cone with its apex at the lens that just touches the planet: the tangent circle sits
+// (d² - R²)/d above the apex with radius R·√(d² - R²)/d, where d is the apex-to-centre distance.
+function beamFit(apexY, centerY, r) {
+  const d = centerY - apexY;
+  const t = Math.sqrt(d * d - r * r);
+  return { height: (t * t) / d, topRadius: (r * t) / d };
+}
+
+// Brightness of the hologram at time t: a slow gentle shimmer plus a rare short dropout. 1 means steady.
+function hash1(n) { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); }
+function flicker(t, amount) {
+  const shimmer = 0.5 + 0.5 * Math.sin(t * 2.1) * Math.sin(t * 1.3 + 1.3);
+  const drop = hash1(Math.floor(t * 8)) > 0.996 ? 0.4 : 0;   // about 0.4% of eighth-second slots, one every ~30 s
+  return { level: 1 - amount * (0.12 * shimmer + drop), glitch: drop > 0 ? amount : 0 };
+}
+
+/* ---------- desk ---------- */
+// Photographed planks (three.js example textures hardwood2), tinted dark like walnut, published next to the page.
+const texLoader = new THREE.TextureLoader();
+function deskMap(name, srgb) {
+  const t = texLoader.load(`textures/hardwood2_${name}.jpg`, undefined, () => console.error(`Hologram: textures/hardwood2_${name}.jpg did not load.`));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1.4, 1.2);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const desk = new THREE.Mesh(
+  new THREE.BoxGeometry(14, 0.3, 8),
+  new THREE.MeshStandardMaterial({
+    color: 0x6a5444, map: deskMap('diffuse', true),
+    bumpMap: deskMap('bump', false), bumpScale: 1.2,
+    roughnessMap: deskMap('roughness', false), roughness: 0.6,
+  }),
+);
+desk.position.y = -0.15;
+desk.receiveShadow = true;
+scene.add(desk);
+
+/* ---------- projector ---------- */
+const holoColor = new THREE.Color();
+const projector = new THREE.Group();
+scene.add(projector);
+const body = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.62, 0.7, LENS_Y - 0.01, 96),
+  new THREE.MeshPhysicalMaterial({ color: 0x1b1e23, metalness: 0.8, roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+);
+body.position.y = (LENS_Y - 0.01) / 2;
+body.castShadow = true;
+body.receiveShadow = true;
+projector.add(body);
+const glowMat = new THREE.MeshBasicMaterial({ color: holoColor, toneMapped: false });
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.012, 12, 128), glowMat);
+ring.rotation.x = Math.PI / 2;
+ring.position.y = LENS_Y - 0.005;
+projector.add(ring);
+const lens = new THREE.Mesh(new THREE.CircleGeometry(0.14, 64), glowMat);
+lens.rotation.x = -Math.PI / 2;
+lens.position.y = LENS_Y - 0.004;
+projector.add(lens);
+
+/* ---------- hologram ---------- */
+const BASE_Y = LENS_Y, TOP_Y = PLANET_Y + PLANET_R + 0.05;
+const holoUniforms = {
+  uColor: { value: holoColor },
+  uTime: { value: 0 },
+  uLevel: { value: 1 },
+  uGlitch: { value: 0 },
+  uScan: { value: 0.6 },
+  uReveal: { value: 0 },
+  uBaseY: { value: BASE_Y },
+  uTopY: { value: TOP_Y },
+};
+const HOLO_VERT = `
+uniform float uTime, uGlitch;
+varying vec2 vUv;
+varying vec3 vN, vView;
+varying float vY;
+void main() {
+  vUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  wp.x += uGlitch * sin(wp.y * 37.0 + uTime * 50.0) * 0.05;   // sideways tear during a dropout
+  vY = wp.y;
+  vN = normalize(mat3(modelMatrix) * normal);
+  vView = cameraPosition - wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+const HOLO_COMMON = `
+uniform vec3 uColor;
+uniform float uTime, uLevel, uScan, uReveal, uBaseY, uTopY;
+varying vec2 vUv;
+varying vec3 vN, vView;
+varying float vY;
+// GLSL leaves pow() of a negative number and smoothstep() with equal edges undefined; some GPUs return NaN,
+// and the bloom pass smears one NaN pixel into a black block. Every base and edge below is kept safe.
+float gridLine(float x) { float d = abs(fract(x + 0.5) - 0.5); return 1.0 - smoothstep(0.0, max(fwidth(x) * 1.5, 1e-4), d); }
+float scanLines() {
+  float lines = 0.55 + 0.45 * sin(vY * 140.0 - uTime * 6.0);
+  float sweepY = uBaseY - 0.3 + fract(uTime * 0.15) * (uTopY - uBaseY + 0.6);
+  float s = (vY - sweepY) * 12.0;
+  float sweep = exp(-s * s);
+  return mix(1.0, lines, uScan) + sweep * 0.5 * uScan;
+}
+float revealCut() {
+  float y = mix(uBaseY, uTopY, uReveal);
+  if (vY > y) discard;
+  return smoothstep(0.08, 0.0, y - vY) * step(uReveal, 0.999);   // bright edge while it builds
+}
+`;
+const planetMat = new THREE.ShaderMaterial({
+  uniforms: { ...holoUniforms, uLand: { value: null } },
+  vertexShader: HOLO_VERT,
+  fragmentShader: HOLO_COMMON + `
+uniform sampler2D uLand;
+void main() {
+  float edge = revealCut();
+  vec3 n = normalize(vN), v = normalize(vView);
+  float fres = pow(clamp(1.0 - abs(dot(n, v)), 0.0, 1.0), 2.2);
+  float land = 1.0 - texture2D(uLand, vUv).r;               // the mask is white over oceans
+  vec2 g = vec2(vUv.x * 160.0, vUv.y * 80.0);
+  float w = max(length(fwidth(g)), 1e-4);
+  float dots = 1.0 - smoothstep(0.32 - w, 0.32 + w, length(fract(g) - 0.5));
+  dots = mix(dots, 0.32, smoothstep(0.3, 0.6, w));         // dots smaller than a pixel shimmer, so use their average
+  float grid = max(gridLine(vUv.x * 24.0), gridLine(vUv.y * 12.0));
+  float a = 0.04 + land * (0.22 + 0.55 * dots) + grid * 0.2 + fres * 0.85;
+  a = a * scanLines() + edge * 1.5;
+  a *= gl_FrontFacing ? 1.0 : 0.3;                          // the far side shows faintly through
+  gl_FragColor = vec4((uColor * 1.6 + vec3(0.15) * fres) * a * uLevel, 1.0);
+}
+`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+});
+planetMat.uniforms.uLand.value = texLoader.load('textures/earth_specular_2048.jpg', undefined,
+  () => console.error('Hologram: textures/earth_specular_2048.jpg did not load.'));
+const tilt = new THREE.Group();
+tilt.position.y = PLANET_Y;
+tilt.rotation.z = THREE.MathUtils.degToRad(23.4);
+scene.add(tilt);
+const planet = new THREE.Mesh(new THREE.SphereGeometry(PLANET_R, 128, 64), planetMat);
+tilt.add(planet);
+
+const beam = beamFit(LENS_Y, PLANET_Y, PLANET_R);
+const beamMat = new THREE.ShaderMaterial({
+  uniforms: holoUniforms,
+  vertexShader: HOLO_VERT,
+  fragmentShader: HOLO_COMMON + `
+void main() {
+  float edge = revealCut();
+  float up = vUv.y;                                         // 0 at the lens, 1 at the planet
+  float streaks = 0.7 + 0.3 * sin(vUv.x * 6.2832 * 24.0 + uTime * 2.0);
+  vec3 n = normalize(vN), v = normalize(vView);
+  float rim = pow(clamp(1.0 - abs(dot(n, v)), 0.0, 1.0), 1.5);
+  float a = (0.28 * pow(clamp(1.0 - up, 0.0, 1.0), 1.5) + 0.12 * rim) * streaks;
+  a = a * scanLines() + edge * 0.6;
+  gl_FragColor = vec4(uColor * a * uLevel, 1.0);
+}
+`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+});
+const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(beam.topRadius, 0.001, beam.height, 96, 1, true), beamMat);
+beamMesh.position.y = LENS_Y + beam.height / 2;
+scene.add(beamMesh);
+
+// An orbit ring with a small moon, tilted the other way.
+const orbitMat = new THREE.MeshBasicMaterial({ color: holoColor, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const orbit = new THREE.Group();
+orbit.position.y = PLANET_Y;
+orbit.rotation.set(Math.PI / 2 - 0.35, 0, -0.2);
+scene.add(orbit);
+orbit.add(new THREE.Mesh(new THREE.RingGeometry(1.42, 1.435, 160), orbitMat));
+const moon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 24, 12), orbitMat);
+orbit.add(moon);
+
+// Light spilling onto the desk: a point light above the lens plus a soft additive pool on the wood.
+const spill = new THREE.PointLight(holoColor, 0, 7, 2);
+spill.position.set(0, 1.1, 0);
+scene.add(spill);
+const poolTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,.35)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+})();
+const poolMat = new THREE.MeshBasicMaterial({ color: holoColor, map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0,
+  fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });   // stops it fighting the desk for depth
+const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), poolMat);
+pool.rotation.x = -Math.PI / 2;
+pool.position.y = 0.01;
+scene.add(pool);
+
+/* ---------- post ---------- */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.8, 0.5, 0.35);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* ---------- camera ---------- */
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 1.5, 0);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minDistance = 3.2;
+controls.maxDistance = 12;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = 1.48;   // stay above the desk
+camera.position.set(0, 3.0, 7.2);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  const aspect = w / h;
+  camera.aspect = aspect;
+  // Pull back on portrait screens so the planet and projector both fit.
+  const d = aspect < 1 ? 7.4 / Math.pow(aspect, 0.7) : 7.4;
+  camera.position.sub(controls.target).setLength(d).add(controls.target);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const hint = document.getElementById('hint');
+controls.addEventListener('start', () => hint.classList.add('gone'));
+
+/* ---------- panel ---------- */
+const TINTS = { cyan: 0x4fd8ff, amber: 0xffb347, green: 0x5dff9a };
+const state = { power: 1, reveal: 0, spin: 1, flick: 0.2, glow: 1, time: 0 };
+holoColor.set(TINTS.cyan);
+
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+});
+function segment(attr, onPick) {
+  const buttons = [...panel.querySelectorAll(`[data-${attr}]`)];
+  for (const b of buttons) {
+    b.addEventListener('click', () => {
+      for (const o of buttons) o.setAttribute('aria-pressed', String(o === b));
+      onPick(b.dataset[attr]);
+    });
+  }
+}
+segment('power', (v) => { state.power = Number(v); });
+segment('tint', (v) => { holoColor.set(TINTS[v]); });
+function slider(id, onChange) {
+  const input = document.getElementById(id);
+  const out = document.getElementById(`${id}-v`);
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    out.textContent = v.toFixed(2);
+    onChange(v);
+  });
+}
+slider('spin', (v) => { state.spin = v; });
+slider('flick', (v) => { state.flick = v; });
+slider('scan', (v) => { holoUniforms.uScan.value = v; });
+slider('glow', (v) => { state.glow = v; });
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  const still = reduceMotion.matches;
+  if (!still) state.time += dt;
+
+  // Build up from the lens when switched on, fold away faster when switched off.
+  if (still) state.reveal = state.power;
+  else state.reveal = THREE.MathUtils.clamp(state.reveal + (state.power ? dt / 1.8 : -dt / 0.7), 0, 1);
+  const shown = state.reveal * state.reveal * (3 - 2 * state.reveal);
+
+  const f = still ? { level: 1, glitch: 0 } : flicker(state.time, state.flick);
+  holoUniforms.uTime.value = state.time;
+  holoUniforms.uReveal.value = shown;
+  holoUniforms.uLevel.value = f.level;
+  holoUniforms.uGlitch.value = f.glitch;
+  planet.visible = beamMesh.visible = shown > 0;
+
+  if (!still) {
+    planet.rotation.y += dt * 0.25 * state.spin;
+    orbit.rotation.z += dt * 0.1 * state.spin;
+  }
+  const a = state.time * 0.6 * state.spin;
+  moon.position.set(Math.cos(a) * 1.4275, Math.sin(a) * 1.4275, 0);
+
+  const on = shown * f.level;
+  const ringOn = Math.max(0, (shown - 0.85) / 0.15);
+  orbitMat.opacity = 0.5 * ringOn * f.level;
+  orbit.visible = ringOn > 0;
+  // Materials and lights copy a colour when made, so follow the chosen tint here.
+  glowMat.color.copy(holoColor).multiplyScalar(0.25 + 0.75 * state.power);
+  orbitMat.color.copy(holoColor);
+  poolMat.color.copy(holoColor);
+  spill.color.copy(holoColor);
+  spill.intensity = 3.2 * state.glow * on;
+  poolMat.opacity = 0.35 * state.glow * on;
+  bloom.strength = 0.8 * state.glow;
+
+  controls.update();
+  composer.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
