@@ -1,10 +1,20 @@
 # ThreeJSHologram
 
+**Live demo:** https://hologram.sudarshantechlabs.com
+
 ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![three.js r170](https://img.shields.io/badge/three.js-r170-black) ![WebGL](https://img.shields.io/badge/platform-WebGL-blue)
 
 > A small projector on a wooden desk in a dark room casts a turning hologram of Earth, with scan lines, flicker and light spilling onto the wood, rendered live with three.js.
 
 ThreeJSHologram is a single-page WebGL piece. A beam of light rises from a projector's lens and opens into a glowing, see-through Earth that turns slowly, with an orbit ring and a small moon. It is for anyone who likes sci-fi holograms and wants to walk around one in a browser.
+
+## Screenshots
+
+![ThreeJSHologram screenshot 1](screenshots/screenshot-1.jpg)
+![ThreeJSHologram screenshot 2](screenshots/screenshot-2.jpg)
+![ThreeJSHologram screenshot 3](screenshots/screenshot-3.jpg)
+![ThreeJSHologram screenshot 4](screenshots/screenshot-4.jpg)
+![ThreeJSHologram screenshot 5](screenshots/screenshot-5.jpg)
 
 ## Overview
 
@@ -55,6 +65,22 @@ Requirements: a current browser with WebGL 2 and an internet connection. three.j
 - Fonts: Chakra Petch and IBM Plex Mono from Google Fonts
 - Textures from the [three.js examples](https://github.com/mrdoob/three.js/tree/r170/examples/textures) (MIT): `planets/earth_specular_2048.jpg` as the ocean mask, and `hardwood2` colour, bump and roughness maps for the desk
 - HDRI from [Poly Haven](https://polyhaven.com/a/vintage_measuring_lab) (CC0): `vintage_measuring_lab` at 1k, as `textures/vintage_measuring_lab_1k.hdr.b64.txt`
+
+## Deployment
+
+Deployed to **Cloudflare Pages**, connected to this GitHub repo, at
+**https://hologram.sudarshantechlabs.com**. Every push to `main` deploys automatically.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | (empty, there is no build) |
+| Build output directory | `/` |
+
+`_headers` adds the security headers. There is no `_redirects`: it is one page with no routes.
+
+**Visit counter.** `functions/api/visits.js` is a Cloudflare Pages Function at `/api/visits` (GET reads, POST adds one). The page counts one visit per browser per day and shows the total in the top-right corner. The count is stored in the shared D1 database `sudarshantechlabs-visits`, bound to the Pages project as `DB`, in the row `hologram`; the table creates itself. Without the binding, or on a local server, the counter simply stays hidden.
 
 ## License
 
