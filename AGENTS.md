@@ -13,6 +13,7 @@ ThreeJSHologram is a single static page, `index.html`, plus five files in `textu
 - The textures load from `textures/` by relative path; keep them next to `index.html`: `earth_specular_2048.jpg`, `hardwood2_diffuse.jpg`, `hardwood2_bump.jpg`, `hardwood2_roughness.jpg` and `vintage_measuring_lab_1k.hdr.b64.txt`.
 - The room light is the Poly Haven `vintage_measuring_lab` HDR, stored as base64 text, decoded to a blob and loaded with `RGBELoader` as `scene.environment` (intensity 0.1) and a blurred `scene.background`. No `RoomEnvironment` and no fog.
 - `WINDOW`, the shadow light's direction, is the centre of the HDR's brightest 0.05% of pixels. If the HDR changes, recompute it.
+- Shadow softness comes from `PCFSoftShadowMap`'s own fixed one-texel kernel. Do not set `shadow.radius` on the lamp: r170 ignores it under that filter. Widening the shadows means changing `shadowMap.type`, which changes the approved look.
 - The hamburger button opens and closes the settings with correct `aria-expanded`.
 - `prefers-reduced-motion` stops the spin, flicker and scan movement, and shows the hologram at once.
 - When WebGL is unavailable, the page shows the `#nogl` message instead of a blank screen.
@@ -59,5 +60,5 @@ Found by reading the code on 2026-11-12; nothing has been fixed. Parked until th
 - Intended flicker is time-based, stops under reduced motion and stays far below 3 flashes per second.
 - Flicker, medium (verified): EffectComposer target has no MSAA, so thin rings and beam edges are jagged and crawl, and bloom spreads the sparkle.
 - Low: every resize resets the zoom; canvas has tabindex but no key handling; `smoothstep(0.08, 0.0, ...)` has reversed edges (undefined in GLSL).
-- Low (verified): `shadow.radius` does nothing with `PCFSoftShadowMap` in r170; the soft branch never reads `shadowRadius`.
+- ~~Low (verified): `shadow.radius` does nothing with `PCFSoftShadowMap` in r170; the soft branch never reads `shadowRadius`.~~ **Fixed 2026-12-04.** Confirmed in the r170 shader: `getShadow`'s `SHADOWMAP_TYPE_PCF_SOFT` branch uses a bare `texelSize` and never reads `shadowRadius`, which appears only in the `SHADOWMAP_TYPE_PCF` branch. The dead line was deleted and a comment left in its place.
 - Low: `RGBELoader().load` has no onError, so a failed HDR shows no message and the blob URL is never revoked.
