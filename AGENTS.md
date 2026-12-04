@@ -65,7 +65,7 @@ curl -fsSL https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/Orbi
 
 `post-check.mjs` builds the real r170 `EffectComposer` with a stub renderer — its constructor needs nothing from the GPU — and runs the page's own post section, cut from `index.html` down to the first `addPass`. Keep the `/* ---------- post ---------- */` section comment, and build the composer before adding any pass.
 
-A shader or WebGL error does not show up in these checks. It only appears in the browser console, so serve the folder (`python3 -m http.server`) and ask the owner to confirm the render. Do not use browser automation, screenshots, recordings or traces unless the project owner explicitly authorizes that exact action in the current request.
+A shader or WebGL error does not show up in these checks. It only appears in the browser console, so serve the folder (`python3 -m http.server -b 127.0.0.1`) and ask the owner to confirm the render. The bind address is not optional: `http.server` listens on every interface by default and serves dot-directories, so without it anyone on the same network can read the whole repository folder, generated local state and caches included. Do not use browser automation, screenshots, recordings or traces unless the project owner explicitly authorizes that exact action in the current request.
 
 ## Repository safety
 
