@@ -190,6 +190,11 @@ fetch('textures/vintage_measuring_lab_1k.hdr.b64.txt')
       scene.backgroundBlurriness = 0.3;
       scene.backgroundIntensity = 0.04;
       URL.revokeObjectURL(url);
+    }, undefined, (err) => {
+      // Without this the blob URL leaks and a bad decode is silent: the room behind the hologram stays
+      // flat and nothing says why. The fetch's own .catch cannot see a RGBELoader failure.
+      URL.revokeObjectURL(url);
+      console.error('Hologram: the room HDR did not decode; the plinth will not reflect the room.', err);
     });
   })
   .catch((err) => console.error('Hologram: textures/vintage_measuring_lab_1k.hdr.b64.txt did not load.', err));
@@ -325,7 +330,11 @@ float scanLines() {
 float revealCut() {
   float y = mix(uBaseY, uTopY, uReveal);
   if (vY > y) discard;
-  return smoothstep(0.08, 0.0, y - vY) * step(uReveal, 0.999);   // bright edge while it builds
+  /* Bright edge while it builds. vY > y is discarded above, so y - vY is never negative: this is 1 at
+     the cut and 0 by 0.08 below it. Written as 1 - smoothstep(lo, hi, x) rather than smoothstep(hi, lo, x),
+     because the GLSL ES spec leaves smoothstep undefined when edge0 >= edge1 -- it happens to descend on
+     the drivers anyone would test on, but a conformant one may return anything at all. */
+  return (1.0 - smoothstep(0.0, 0.08, y - vY)) * step(uReveal, 0.999);
 }
 `;
 const planetMat = new THREE.ShaderMaterial({
@@ -445,15 +454,33 @@ controls.minPolarAngle = 0.35;
 controls.maxPolarAngle = 1.48;   // stay above the desk
 camera.position.set(0, 3.0, 7.2);
 
+// The framing distance for an aspect ratio: pull back on portrait screens so the planet and projector
+// both fit. Kept so a resize can reframe without throwing away how far the viewer has zoomed.
+const framingDist = (aspect) => (aspect < 1 ? 7.4 / Math.pow(aspect, 0.7) : 7.4);
+// The first call frames absolutely, as it always did: camera.position starts 7.355 from the target,
+// which is not the framing distance, so scaling on the first call would quietly change the opening shot.
+let lastFraming = 0;
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   const aspect = w / h;
   camera.aspect = aspect;
-  // Pull back on portrait screens so the planet and projector both fit.
-  const d = aspect < 1 ? 7.4 / Math.pow(aspect, 0.7) : 7.4;
-  camera.position.sub(controls.target).setLength(d).add(controls.target);
+  /* This used to call setLength(d), which threw the viewer's zoom away on every resize -- and on a
+     phone the address bar sliding in and out fires resize, so a pinch could be undone by scrolling.
+     Scale by how much the framing distance changed instead: someone who has not zoomed still lands
+     exactly on the new framing distance, and someone who has keeps their zoom relative to it. */
+  /* Clamp the framing distance before using it as the ratio's reference. A narrow phone asks to pull
+     back to 12.70, past maxDistance 12, so the camera goes to 12 while the raw figure is 12.70 -- and
+     turning back to landscape then scaled 12 by 7.4/12.70 and landed at 6.99 instead of 7.4. The ratio
+     has to be between the distances actually used. */
+  const framing = THREE.MathUtils.clamp(framingDist(aspect), controls.minDistance, controls.maxDistance);
+  const want = lastFraming === 0 ? framing : camera.position.distanceTo(controls.target) * (framing / lastFraming);
+  lastFraming = framing;
+  camera.position.sub(controls.target)
+    .setLength(THREE.MathUtils.clamp(want, controls.minDistance, controls.maxDistance))
+    .add(controls.target);
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -461,6 +488,42 @@ resize();
 
 const hint = document.getElementById('hint');
 controls.addEventListener('start', () => hint.classList.add('gone'));
+
+/* ---------- keyboard ----------
+   The canvas carries tabindex="0", so it takes focus, but nothing listened for keys: a focus stop that
+   does nothing is worse than not being focusable, because a keyboard user lands there and is stuck.
+   OrbitControls' own key support only pans, and panning is disabled here, so these drive the same
+   spherical coordinates a drag does and obey the same clamps the mouse does. */
+const KEY_TURN = 0.08;     // rad per press
+const KEY_ZOOM = 1.1;      // distance factor per press
+const keySph = new THREE.Spherical();
+const keyOff = new THREE.Vector3();
+function nudgeView(dTheta, dPhi, zoom) {
+  keyOff.copy(camera.position).sub(controls.target);
+  keySph.setFromVector3(keyOff);
+  keySph.theta += dTheta;
+  keySph.phi = THREE.MathUtils.clamp(keySph.phi + dPhi, controls.minPolarAngle, controls.maxPolarAngle);
+  keySph.radius = THREE.MathUtils.clamp(keySph.radius * zoom, controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).add(keyOff.setFromSpherical(keySph));
+  controls.update();   // so damping starts from here instead of snapping back
+  hint.classList.add('gone');
+}
+const VIEW_KEYS = {
+  ArrowLeft: [-KEY_TURN, 0, 1],
+  ArrowRight: [KEY_TURN, 0, 1],
+  ArrowUp: [0, -KEY_TURN, 1],
+  ArrowDown: [0, KEY_TURN, 1],
+  '+': [0, 0, 1 / KEY_ZOOM],
+  '=': [0, 0, 1 / KEY_ZOOM],   // the unshifted key on most layouts
+  '-': [0, 0, KEY_ZOOM],
+  _: [0, 0, KEY_ZOOM],
+};
+canvas.addEventListener('keydown', (e) => {
+  const move = VIEW_KEYS[e.key];
+  if (!move || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();   // arrows would scroll the page instead
+  nudgeView(move[0], move[1], move[2]);
+});
 
 /* ---------- panel ---------- */
 const TINTS = { cyan: 0x4fd8ff, amber: 0xffb347, green: 0x5dff9a };
