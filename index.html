@@ -207,7 +207,10 @@ lamp.shadow.camera.right = lamp.shadow.camera.top = 4;
 lamp.shadow.camera.near = 1;
 lamp.shadow.camera.far = 20;
 lamp.shadow.bias = -0.0004;
-lamp.shadow.radius = 4;
+/* No shadow.radius here. With PCFSoftShadowMap, r170's getShadow samples a fixed one-texel kernel and
+   never reads shadowRadius -- only the PCF branch and point lights do -- so setting it did nothing at
+   all. Widening these shadows means switching shadowMap.type to PCFShadowMap, which changes the look
+   the owner approved on 2026-11-11; ask him first. */
 scene.add(lamp);
 
 /* ---------- geometry of the projection ---------- */
