@@ -416,7 +416,19 @@ pool.position.y = 0.01;
 scene.add(pool);
 
 /* ---------- post ---------- */
-const composer = new EffectComposer(renderer);
+/* The composer's own buffer decides whether this page is antialiased at all. Every pass draws into
+   that buffer, never into the canvas, so `antialias: true` on the renderer above only ever covered
+   the final full-screen blit -- which has nothing to alias -- and the ring and beam edges were left
+   hard. r170's EffectComposer builds its default buffer as
+   `new WebGLRenderTarget(w, h, { type: HalfFloatType })`, and WebGLRenderTarget defaults `samples` to
+   0, so there was no MSAA anywhere in the chain. Passing the buffer in is the only way to ask for it.
+   renderTarget2 is `renderTarget.clone()` and RenderTarget.copy carries `samples`, so both buffers
+   get it, and `composer.setSize` resizes them without dropping it. Keep the HalfFloatType: the bloom
+   pass needs the headroom. Checked by checks/post-check.mjs. */
+const COMPOSER_SAMPLES = 4;
+const bufSize = renderer.getDrawingBufferSize(new THREE.Vector2());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(
+  bufSize.x, bufSize.y, { type: THREE.HalfFloatType, samples: COMPOSER_SAMPLES }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.8, 0.5, 0.35);
 composer.addPass(bloom);
