@@ -81,7 +81,7 @@ A shader or WebGL error does not show up in these checks. It only appears in the
 
 ## Open code-review findings (2026-11-12)
 
-Found by reading the code on 2026-11-12; nothing has been fixed. Parked until the owner finishes his manual test. Fix only what he confirms on screen. "Verified" means checked in the code and r170 source; the rest are reviewer findings or suspicions not yet seen in a browser.
+Found by reading the code on 2026-11-12. The struck-through items were fixed on 2026-12-04 and their fixes were confirmed still present in the code on 2026-12-23; the first item records behaviour, not a defect. Nothing here has been confirmed on screen by the owner. Fix only what he confirms on screen. "Verified" means checked in the code and r170 source; the rest are reviewer findings or suspicions not yet seen in a browser.
 
 - Intended flicker is time-based, stops under reduced motion and stays far below 3 flashes per second.
 - ~~Flicker, medium (verified): EffectComposer target has no MSAA, so thin rings and beam edges are jagged and crawl, and bloom spreads the sparkle.~~ **Fixed 2026-12-04, still to be confirmed on screen.** Confirmed against the real r170 module first: `new EffectComposer(renderer)` builds its buffer as `new WebGLRenderTarget(w, h, { type: HalfFloatType })` and `WebGLRenderTarget` defaults `samples` to 0, so the page had no MSAA anywhere — the renderer's `antialias: true` only covered the final blit. The page now supplies the buffer with `samples: 4`. Covered by `checks/post-check.mjs`, with `--control`. Whether the crawl is gone **on screen** is not settled: no check here rasterises anything.
